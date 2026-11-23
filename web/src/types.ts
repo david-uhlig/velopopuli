@@ -20,8 +20,8 @@ export interface Settings {
     /** Heart-rate mode: lowest and highest power, in watts; 0 = from FTP (40% / 105%). */
     hrMinWatts: number
     hrMaxWatts: number
-    /** Heart-rate mode: the longest warm-up, in minutes. */
-    hrWarmupMin: number
+    /** Heart-rate mode: the longest warm-up, in minutes; null = 14 minutes, 0 = none. */
+    hrWarmupMin: number | null
   }
   units: 'metric' | 'imperial'
   bots: { enabled: boolean; wkg: number[] }
@@ -100,7 +100,7 @@ export const DEFAULT_SETTINGS: Settings = {
     hrHigh: 0,
     hrMinWatts: 0,
     hrMaxWatts: 0,
-    hrWarmupMin: 8
+    hrWarmupMin: null
   },
   units: 'metric',
   bots: { enabled: true, wkg: [1.5, 2.2, 3.0] },

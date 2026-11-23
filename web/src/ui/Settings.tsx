@@ -7,27 +7,47 @@ import { ReportButton } from './Diagnostics'
 import { KeyboardHelp } from './KeyboardHelp'
 import { generalShortcuts, keyName, plannerShortcuts, rideShortcuts } from './shortcuts'
 
-function Num(props: {
+/**
+ * A number field. With `auto`, it may be left blank ("work it out for me"): blank is `null`, `auto` (the value
+ * used instead) is shown as the placeholder, and the arrows step from it.
+ */
+function Num<T extends number | null>(props: {
   label: string
-  value: number
-  onChange: (v: number) => void
+  value: T
+  onChange: (v: T) => void
   min: number
   max: number
   step?: number
   suffix?: string
   hint?: string
-  /** Placeholder for a blank field (the value worked out for the rider); with it, blank means 0 ("work it out for me"). */
-  auto?: string
+  auto?: number
 }): React.JSX.Element {
-  // Keep the raw text so half-typed values ("7", "") aren't clamped mid-edit. With `auto`, 0 shows as a blank field.
-  const show = (v: number): string => (props.auto !== undefined && v === 0 ? '' : String(v))
+  // Keep the raw text so half-typed values ("7", "") aren't clamped mid-edit.
+  const show = (v: T): string => (v === null ? '' : String(v))
   const [text, setText] = useState(show(props.value))
   useEffect(() => setText(show(props.value)), [props.value])
+  const step = props.step ?? 1
+  const clamp = (v: number): number => Math.max(props.min, Math.min(props.max, v))
   const commit = (): void => {
     const v = parseFloat(text)
-    if (props.auto !== undefined && text.trim() === '') props.onChange(0)
-    else if (isFinite(v)) props.onChange(Math.max(props.min, Math.min(props.max, v)))
+    if (props.auto !== undefined && text.trim() === '') props.onChange(null as T)
+    else if (isFinite(v)) props.onChange(clamp(v) as T)
     else setText(show(props.value))
+  }
+  const blankAuto = (): number | undefined => (text.trim() === '' ? props.auto : undefined)
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    const from = blankAuto()
+    if (e.key === 'Enter') commit()
+    else if (from !== undefined && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      setText(String(clamp(from + (e.key === 'ArrowUp' ? step : -step))))
+    }
+  }
+  // A blank field would step from `min`; on a press of its spin buttons (at its right edge), fill in `auto` first
+  // so the browser steps from that.
+  const onMouseDown = (e: React.MouseEvent<HTMLInputElement>): void => {
+    const from = blankAuto()
+    if (from !== undefined && e.nativeEvent.offsetX > e.currentTarget.clientWidth - 24) e.currentTarget.value = String(from)
   }
   return (
     <label className="field">
@@ -38,11 +58,12 @@ function Num(props: {
           value={text}
           min={props.min}
           max={props.max}
-          step={props.step ?? 1}
-          placeholder={props.auto}
+          step={step}
+          placeholder={props.auto === undefined ? undefined : String(props.auto)}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && commit()}
+          onKeyDown={onKeyDown}
+          onMouseDown={onMouseDown}
         />
         {props.suffix && <em>{props.suffix}</em>}
       </div>
@@ -55,10 +76,10 @@ function Num(props: {
  * The heart-rate mode values used when a field is left blank, worked out as `TrainerSettings::pace_config`
  * does in Rust: from the rider's max heart rate and FTP, or the default rider's when those aren't set.
  */
-function hrPaceDefaults(rider: Settings['rider']): { low: number; high: number; minW: number; maxW: number } {
+function hrPaceDefaults(rider: Settings['rider']): { low: number; high: number; minW: number; maxW: number; warmupMin: number } {
   const maxHr = isFinite(rider.maxHr) && rider.maxHr >= 100 ? rider.maxHr : 185
   const ftp = isFinite(rider.ftp) && rider.ftp > 0 ? rider.ftp : 200
-  return { low: Math.round(0.65 * maxHr), high: Math.round(0.75 * maxHr), minW: Math.round(0.4 * ftp), maxW: Math.round(1.05 * ftp) }
+  return { low: Math.round(0.65 * maxHr), high: Math.round(0.75 * maxHr), minW: Math.round(0.4 * ftp), maxW: Math.round(1.05 * ftp), warmupMin: 14 }
 }
 
 function Toggle(props: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string }): React.JSX.Element {
@@ -649,43 +670,43 @@ export function SettingsScreen(): React.JSX.Element {
         <div className="fields">
           <Num
             label="Band, low"
-            value={settings.trainer.hrLow}
+            value={settings.trainer.hrLow || null}
             min={60}
             max={230}
             suffix="bpm"
-            auto={String(hrDefaults.low)}
+            auto={hrDefaults.low}
             hint="Default: 65% of your max heart rate."
-            onChange={(v) => trainer({ hrLow: v })}
+            onChange={(v) => trainer({ hrLow: v ?? 0 })}
           />
           <Num
             label="Band, high"
-            value={settings.trainer.hrHigh}
+            value={settings.trainer.hrHigh || null}
             min={60}
             max={230}
             suffix="bpm"
-            auto={String(hrDefaults.high)}
+            auto={hrDefaults.high}
             hint="Default: 75% of your max heart rate."
-            onChange={(v) => trainer({ hrHigh: v })}
+            onChange={(v) => trainer({ hrHigh: v ?? 0 })}
           />
           <Num
             label="Lowest power"
-            value={settings.trainer.hrMinWatts}
+            value={settings.trainer.hrMinWatts || null}
             min={20}
             max={1500}
             suffix="W"
-            auto={String(hrDefaults.minW)}
+            auto={hrDefaults.minW}
             hint="The trainer never goes below this. Default: 40% of your FTP."
-            onChange={(v) => trainer({ hrMinWatts: v })}
+            onChange={(v) => trainer({ hrMinWatts: v ?? 0 })}
           />
           <Num
             label="Highest power"
-            value={settings.trainer.hrMaxWatts}
+            value={settings.trainer.hrMaxWatts || null}
             min={20}
             max={1500}
             suffix="W"
-            auto={String(hrDefaults.maxW)}
+            auto={hrDefaults.maxW}
             hint="The trainer never goes above this. Default: 105% of your FTP."
-            onChange={(v) => trainer({ hrMaxWatts: v })}
+            onChange={(v) => trainer({ hrMaxWatts: v ?? 0 })}
           />
           <Num
             label="Warm-up"
@@ -693,7 +714,8 @@ export function SettingsScreen(): React.JSX.Element {
             min={0}
             max={30}
             suffix="min"
-            hint="A gentle ramp before the band is held; 0 skips it. 10–15 min is recommended: after a shorter warm-up, your heart rate can overshoot the band. Default: 14 min."
+            auto={hrDefaults.warmupMin}
+            hint="10–15 min recommended: after a shorter warm-up, your heart rate may overshoot the band. 0 skips it."
             onChange={(v) => trainer({ hrWarmupMin: v })}
           />
         </div>

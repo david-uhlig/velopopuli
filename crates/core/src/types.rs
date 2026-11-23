@@ -127,8 +127,8 @@ pub struct TrainerSettings {
     /// Heart-rate mode: power limits in watts; 0 = 40 % / 105 % of FTP.
     pub hr_min_watts: f64,
     pub hr_max_watts: f64,
-    /// Heart-rate mode: longest warm-up ramp, in minutes.
-    pub hr_warmup_min: f64,
+    /// Heart-rate mode: longest warm-up, in minutes; `None` = 14 minutes, 0 = no warm-up.
+    pub hr_warmup_min: Option<f64>,
 }
 
 impl Default for TrainerSettings {
@@ -145,7 +145,7 @@ impl Default for TrainerSettings {
             hr_high: 0.0,
             hr_min_watts: 0.0,
             hr_max_watts: 0.0,
-            hr_warmup_min: 14.0,
+            hr_warmup_min: None,
         }
     }
 }
@@ -158,6 +158,8 @@ const HR_BAND_MIN_BPM: f64 = 4.0;
 /// Power limits from FTP when none are set.
 const HR_MIN_W_OF_FTP: f64 = 0.40;
 const HR_MAX_W_OF_FTP: f64 = 1.05;
+/// Warm-up when none is set: long enough for the heart rate to catch up with the power.
+const HR_WARMUP_DEFAULT_MIN: f64 = 14.0;
 const HR_WARMUP_MAX_MIN: f64 = 30.0;
 /// A max heart rate below this is a typo, not a heart.
 const MAX_HR_PLAUSIBLE: f64 = 100.0;
@@ -194,7 +196,7 @@ impl TrainerSettings {
         if min_w > max_w {
             std::mem::swap(&mut min_w, &mut max_w);
         }
-        let warmup_min = if self.hr_warmup_min.is_finite() { self.hr_warmup_min.clamp(0.0, HR_WARMUP_MAX_MIN) } else { TrainerSettings::default().hr_warmup_min };
+        let warmup_min = self.hr_warmup_min.filter(|m| m.is_finite()).map_or(HR_WARMUP_DEFAULT_MIN, |m| m.clamp(0.0, HR_WARMUP_MAX_MIN));
         PaceConfig { low, high, min_w, max_w, warmup_s: warmup_min * 60.0, ftp, max_hr }
     }
 }
@@ -527,7 +529,7 @@ mod tests {
 
     #[test]
     fn pace_config_uses_values_the_rider_set() {
-        let trainer = TrainerSettings { hr_low: 130.0, hr_high: 140.0, hr_min_watts: 100.0, hr_max_watts: 250.0, hr_warmup_min: 10.0, ..Default::default() };
+        let trainer = TrainerSettings { hr_low: 130.0, hr_high: 140.0, hr_min_watts: 100.0, hr_max_watts: 250.0, hr_warmup_min: Some(10.0), ..Default::default() };
         assert_eq!(pace(trainer), PaceConfig { low: 130.0, high: 140.0, min_w: 100.0, max_w: 250.0, warmup_s: 600.0, ftp: 200.0, max_hr: 185.0 });
     }
 
@@ -557,7 +559,8 @@ mod tests {
 
     #[test]
     fn pace_config_limits_the_warm_up() {
-        let warm = |min: f64| pace(TrainerSettings { hr_warmup_min: min, ..Default::default() }).warmup_s;
+        let warm = |min: f64| pace(TrainerSettings { hr_warmup_min: Some(min), ..Default::default() }).warmup_s;
+        assert_eq!(pace(Default::default()).warmup_s, 840.0);
         assert_eq!(warm(0.0), 0.0);
         assert_eq!(warm(90.0), 1800.0);
         assert_eq!(warm(-5.0), 0.0);
@@ -572,7 +575,9 @@ mod tests {
         assert_eq!(old.mode, TrainerMode::Erg);
         assert_eq!(old.difficulty, 0.5);
         assert_eq!(old.hr_low, 0.0);
-        assert_eq!(old.hr_warmup_min, 14.0);
+        assert_eq!(old.hr_warmup_min, None);
+        let blank: TrainerSettings = serde_json::from_str(r#"{"hrWarmupMin":null}"#).unwrap();
+        assert_eq!(blank.hr_warmup_min, None);
         let hr: TrainerSettings = serde_json::from_str(r#"{"mode":"hr","hrLow":130}"#).unwrap();
         assert_eq!(hr.mode, TrainerMode::Hr);
         assert_eq!(hr.hr_low, 130.0);

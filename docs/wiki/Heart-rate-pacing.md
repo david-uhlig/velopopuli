@@ -61,7 +61,7 @@ The power never goes outside your limits (**Lowest power** and **Highest power**
 | **Band, low** and **Band, high** | 65% and 75% of your max heart rate (120–139 bpm with the default of 185) | The band to hold. If the two are the wrong way round, or less than 4 bpm apart, VeloPopuli puts them in order; the top is never above your max heart rate. |
 | **Lowest power** | 40% of your FTP | The trainer never goes below this. |
 | **Highest power** | 105% of your FTP | The trainer never goes above this. |
-| **Warm-up** | 14 minutes | A gentle ramp before the band is held, up to 30 minutes; 0 skips it. 10–15 minutes is recommended: after a shorter warm-up, your heart rate can overshoot the band. |
+| **Warm-up** | 14 minutes | The longest warm-up, up to 30 minutes; 0 skips it. 10–15 minutes is recommended: after a shorter warm-up, your heart rate may overshoot the band. |
 
 ## When things go wrong
 
