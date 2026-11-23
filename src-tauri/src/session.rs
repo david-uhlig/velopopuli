@@ -719,6 +719,7 @@ pub fn save_ride(store: &Store, engine: &RideEngine, settings: &Settings, route_
         ftp_estimate,
         segment_prs,
         group,
+        hr_pace: velopopuli_core::hrpace::summarize(&engine.samples),
     };
     let mut rides = rides;
     rides.insert(0, summary.clone());
