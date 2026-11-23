@@ -31,7 +31,7 @@ Then press **Start riding**.
 | `L` | Mark a lap (new in 0.4.0) |
 | `C` | Change camera: behind, high behind, alongside, overhead |
 | `O` | Overlay mode on or off (new in 0.4.0) |
-| `↑` / `↓` | Raise or lower the ERG target, the workout's intensity, or the demo rider's effort |
+| `↑` / `↓` | Raise or lower the ERG target, the workout's intensity, the heart-rate band, or the demo rider's effort |
 | `?` | Show the keyboard shortcuts (new in 0.4.0) |
 
 The same controls are on screen, along the bottom; **?** there lists every key that works right now, including your gear keys. A [handlebar controller](Virtual-gears#controllers) can do them too. All of it is in [[Keyboard shortcuts]].
@@ -54,6 +54,7 @@ Press **Overlay** (or `O`) to shrink the ride to a small see-through panel that 
 
 - **Gradient mode** (the default): the trainer gets harder as the road climbs and eases off downhill. **Feel** scales it: 100% is the real gradient, 50% is half as steep. Under **Settings → Trainer & physics** you can also cap the steepest pitch and soften descents, so a 15% ramp is rideable on any trainer.
 - **ERG mode:** the trainer holds a set power whatever the road does. Use `↑` and `↓` to change it.
+- **Heart-rate mode:** on a ride without a workout, the trainer sets the power to keep your heart rate in a band you choose. See [[Heart-rate pacing]].
 - **Gears:** shift your bike's gears as you would on the road. If you'd rather shift with keys or buttons, see [[Virtual gears]].
 
 Your speed comes from your power, your weight, the slope and the air, just as outdoors. The trainer's resistance changes how it feels, never how fast you go. That's why your speed can differ from what the trainer's own display says.

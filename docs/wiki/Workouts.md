@@ -11,5 +11,6 @@ Ride a structured session on any route: the trainer holds each step's target in 
 - During the ride: `↑`/`↓` adjust intensity, **Skip step** moves on. With **Settings → Trainer & physics → Hold workout targets** off, targets are shown and the gradient drives the resistance instead.
 - Each step is saved as a lap of its own in the ride's `.FIT` file, along with the workout's steps, so Intervals.icu, Strava and others show each interval separately. *(New in 0.4.0: in the [release candidates](https://github.com/pepperstm/velopopuli/releases) only for now.)*
 - Three beeps count down the last seconds of each step, and a higher tone marks the start of the next. Steps shorter than 8 seconds don't get a countdown. Turn the beeps off under **Settings → Sound → Workout countdown** (see [[Riding#sound]]). *(New in 0.4.0: in the [release candidates](https://github.com/pepperstm/velopopuli/releases) only for now.)*
+- [[Heart-rate mode|Heart-rate pacing]] is for rides without a workout: on a workout ride, the workout's targets drive the trainer.
 
 ![A workout on the road](https://raw.githubusercontent.com/pepperstm/velopopuli/main/docs/images/ride-workout.jpg)

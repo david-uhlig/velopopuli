@@ -16,6 +16,10 @@
 - **Steep climbs.** On a very steep climb at low power, the rider now crawls up slowly instead of stalling at 0 km/h. Thanks to david-uhlig for reporting it.
 - **AppImage updates.** On Linux, the AppImage can be updated with AppImageUpdate, which downloads only what has changed.
 - **The group-ride relay on Docker.** Host group rides on a home server, a NAS or a Raspberry Pi with one command: `docker run -d --restart unless-stopped -p 47800:47800 ghcr.io/pepperstm/velopopuli-relay` (on a release candidate, add `:next` to the end). See [Group rides and self-hosting](https://github.com/pepperstm/velopopuli/wiki/Group-rides-and-self-hosting#running-a-relay-with-docker) in the wiki.
+- **Heart-rate mode.** Press **Heart rate** on the ride screen and the trainer sets the power to keep your heart rate in a band — good for long, steady rides. It starts with a gentle warm-up, changes the power in small steps, eases off as your heart rate drifts up over a long ride, and backs off if your legs give out. Move the band 2 bpm at a time with the arrow keys, the on-screen buttons or a handlebar controller. Set the band, the power limits and the warm-up under **Settings → Heart-rate mode**, or leave them to be worked out from your max heart rate and FTP. It works on rides without a workout, with a heart-rate strap and a trainer VeloPopuli can control. See [Heart-rate pacing](https://github.com/pepperstm/velopopuli/wiki/Heart-rate-pacing).
+- **A more lifelike demo rider.** The demo rider's heart now answers effort late and slowly and drifts up on long efforts, like a real one, so you can try heart-rate mode with no hardware.
+- Heart-rate mode is new and hasn't been tried with a real strap and trainer yet. It is a training aid, not medical advice: if you feel unwell, stop riding. If it misbehaves, **Report a problem** in the app gathers what's needed to fix it.
+- Going back to an older version? Switch the ride screen to **Gradient** or **ERG** first: older versions don't know heart-rate mode and would ride with default settings.
 
 ## Download
 
