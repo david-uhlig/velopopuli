@@ -26,6 +26,8 @@ Heart-rate mode is remembered for your next ride, as ERG is. If no heart rate ar
 
 In the first minute of a ride — or when your heart rate is more than 15 bpm below the band, or you weren't pedalling — heart-rate mode starts with a gentle warm-up: the power climbs from half your FTP to about three quarters of it over 3 minutes, then holds there, and the tile counts down (*Warming up 7:12*). The warm-up ends when your heart rate reaches the bottom of the band, or when its time is up: 14 minutes unless you change it.
 
+**How long to make it.** 10–15 minutes suits most riders. Your heart rate takes several minutes to catch up with a change in power, so a short warm-up often ends on the clock while your heart rate is still climbing towards the warm-up power. Heart-rate mode sees a heart rate below the band and raises the power, and once your heart rate has caught up with both it overshoots the band. It then takes a few minutes of easing to come back down. A longer warm-up lets your heart rate come up to the band on its own, so pacing starts close to the power that holds it. Set 0 only if you've warmed up already.
+
 Switched on later in a ride, while you're pedalling and your heart rate isn't far below the band, it skips the warm-up and starts from the power you've been riding at.
 
 ## How it holds the band
@@ -61,7 +63,7 @@ The power never goes outside your limits (**Lowest power** and **Highest power**
 | **Band, low** and **Band, high** | 65% and 75% of your max heart rate (120–139 bpm with the default of 185) | The band to hold. If the two are the wrong way round, or less than 4 bpm apart, VeloPopuli puts them in order; the top is never above your max heart rate. |
 | **Lowest power** | 40% of your FTP | The trainer never goes below this. |
 | **Highest power** | 105% of your FTP | The trainer never goes above this. |
-| **Warm-up** | 14 minutes | The longest warm-up, up to 30 minutes; 0 skips it. 10–15 minutes is recommended: after a shorter warm-up, your heart rate may overshoot the band. |
+| **Warm-up** | 14 minutes | The longest warm-up, up to 30 minutes; 0 skips it. 10–15 minutes is recommended: after a shorter one your heart rate may overshoot the band (see [The warm-up](#the-warm-up)). |
 
 ## When things go wrong
 
