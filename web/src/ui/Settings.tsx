@@ -16,7 +16,7 @@ function Num(props: {
   step?: number
   suffix?: string
   hint?: string
-  /** Placeholder for a blank field; with it, blank means 0 ("work it out for me"). */
+  /** Placeholder for a blank field (the value worked out for the rider); with it, blank means 0 ("work it out for me"). */
   auto?: string
 }): React.JSX.Element {
   // Keep the raw text so half-typed values ("7", "") aren't clamped mid-edit. With `auto`, 0 shows as a blank field.
@@ -49,6 +49,16 @@ function Num(props: {
       {props.hint && <small>{props.hint}</small>}
     </label>
   )
+}
+
+/**
+ * The heart-rate mode values used when a field is left blank, worked out as `TrainerSettings::pace_config`
+ * does in Rust: from the rider's max heart rate and FTP, or the default rider's when those aren't set.
+ */
+function hrPaceDefaults(rider: Settings['rider']): { low: number; high: number; minW: number; maxW: number } {
+  const maxHr = isFinite(rider.maxHr) && rider.maxHr >= 100 ? rider.maxHr : 185
+  const ftp = isFinite(rider.ftp) && rider.ftp > 0 ? rider.ftp : 200
+  return { low: Math.round(0.65 * maxHr), high: Math.round(0.75 * maxHr), minW: Math.round(0.4 * ftp), maxW: Math.round(1.05 * ftp) }
 }
 
 function Toggle(props: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string }): React.JSX.Element {
@@ -505,6 +515,7 @@ export function SettingsScreen(): React.JSX.Element {
   const look = (patch: Partial<Settings['look']>): void => update((s) => ({ ...s, look: { ...s.look, ...patch } }))
   const soundSet = (patch: Partial<Settings['sound']>): void => update((s) => ({ ...s, sound: { ...s.sound, ...patch } }))
   const goal = (patch: Partial<Settings['goal']>): void => update((s) => ({ ...s, goal: { ...s.goal, ...patch } }))
+  const hrDefaults = hrPaceDefaults(settings.rider)
 
   return (
     <div className="settings">
@@ -642,8 +653,8 @@ export function SettingsScreen(): React.JSX.Element {
             min={60}
             max={230}
             suffix="bpm"
-            auto="Automatic"
-            hint="Blank: 65% of your max heart rate."
+            auto={String(hrDefaults.low)}
+            hint="Default: 65% of your max heart rate."
             onChange={(v) => trainer({ hrLow: v })}
           />
           <Num
@@ -652,8 +663,8 @@ export function SettingsScreen(): React.JSX.Element {
             min={60}
             max={230}
             suffix="bpm"
-            auto="Automatic"
-            hint="Blank: 75% of your max heart rate."
+            auto={String(hrDefaults.high)}
+            hint="Default: 75% of your max heart rate."
             onChange={(v) => trainer({ hrHigh: v })}
           />
           <Num
@@ -662,8 +673,8 @@ export function SettingsScreen(): React.JSX.Element {
             min={20}
             max={1500}
             suffix="W"
-            auto="Automatic"
-            hint="The trainer never goes below this. Blank: 40% of your FTP."
+            auto={String(hrDefaults.minW)}
+            hint="The trainer never goes below this. Default: 40% of your FTP."
             onChange={(v) => trainer({ hrMinWatts: v })}
           />
           <Num
@@ -672,8 +683,8 @@ export function SettingsScreen(): React.JSX.Element {
             min={20}
             max={1500}
             suffix="W"
-            auto="Automatic"
-            hint="The trainer never goes above this. Blank: 105% of your FTP."
+            auto={String(hrDefaults.maxW)}
+            hint="The trainer never goes above this. Default: 105% of your FTP."
             onChange={(v) => trainer({ hrMaxWatts: v })}
           />
           <Num
@@ -682,7 +693,7 @@ export function SettingsScreen(): React.JSX.Element {
             min={0}
             max={30}
             suffix="min"
-            hint="The longest gentle ramp before the band is held. It ends sooner once your heart rate is up; 0 skips it."
+            hint="A gentle ramp before the band is held; 0 skips it. 10–15 min is recommended: after a shorter warm-up, your heart rate can overshoot the band. Default: 14 min."
             onChange={(v) => trainer({ hrWarmupMin: v })}
           />
         </div>
