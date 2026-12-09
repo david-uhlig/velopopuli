@@ -52,7 +52,11 @@ For now ANT+ takes one device of each kind, the first it hears, and you can't pi
 
 ## Several devices
 
-When more than one device reports the same thing, the most direct measurement wins: a crank power meter over the trainer's estimate, a chest strap over heart rate relayed by the trainer. On a basic trainer with only a speed sensor, turn on **Settings → Trainer & physics → Estimate power from a speed sensor**. It works out your power from a typical fluid trainer, so treat it as a rough guide.
+When more than one device reports the same thing, the most direct measurement wins: a crank power meter over the trainer's estimate, a chest strap over heart rate relayed by the trainer.
+
+In ERG mode and workouts the trainer holds the target by its own measurement, while the screen shows your power meter. If the two disagree, a 200 W target can read as 190 W. Turn on **Settings → Trainer & physics → Match ERG to the power meter** and the app learns the difference while you pedal and adjusts what it asks the trainer for, so the power meter reads the target. It needs a minute or so of steady pedalling to settle, and stops adjusting while the power meter isn't sending. With a single-sided power meter (one crank arm) the match is only as good as your left-right balance.
+
+On a basic trainer with only a speed sensor, turn on **Settings → Trainer & physics → Estimate power from a speed sensor**. It works out your power from a typical fluid trainer, so treat it as a rough guide.
 
 ## It won't connect, or keeps dropping out
 

@@ -57,7 +57,7 @@ The ride loop sends one `TrainerCommand` a second, or within 250 ms of a gear ch
 | ERG mode, no workout | `TargetPower(erg_watts)` |
 | Otherwise | `Simulation { grade, crr, cw }` |
 
-At ride start the trainer also gets `UserConfig { rider_kg, bike_kg }`. How each command becomes bytes for each kind of trainer is in [Devices](devices.md#trainer-control).
+With **Match ERG to the power meter** on, a `TargetPower` is scaled before it is sent: see [Power matching](#power-matching). At ride start the trainer also gets `UserConfig { rider_kg, bike_kg }`. How each command becomes bytes for each kind of trainer is in [Devices](devices.md#trainer-control).
 
 ### The gradient sent
 
@@ -74,6 +74,18 @@ Then it **adds the surface's extra rolling resistance as gradient**: `+ (Crr_her
 While **freewheeling**, any uphill gradient (after virtual gears) is sent as 0, so the flywheel spins down freely; descents pass through. Once the rider pedals again it comes back over `FREEWHEEL_RAMP_S` (2 s), with commands sent four times a second while it does (`RideEngine::resistance_share`, `freewheel_grade`).
 
 `crr` sent is the rider's base Crr. `cw` is the wind coefficient `½·ρ(h)·CdA` in kg/m, the form trainers expect in simulation mode.
+
+### Power matching
+
+In ERG the trainer holds the target by its own measurement, but the ride shows and records the power meter (see [Devices](devices.md)). When they disagree, a 200 W target reads as, say, 190 W. `PowerMatcher` ([`powermatch.rs`](../../crates/core/src/powermatch.rs)) learns the ratio between them, and with `power_match` on the ride loop sends `TargetPower(target × ratio)`.
+
+- **What it learns from.** Once a second, `Hub::power_pair` gives the fresh power of the meter `telemetry` uses and of the trainer being commanded. A reading counts when both are at least 50 W, cadence (when known) is at least 40 rpm, the two are within 2× of each other, and the target hasn't changed by more than 5% in the last 6 s (the trainer and the meter catch up at different speeds). Gradient mode counts too, so ERG is matched from its first second.
+- **How.** The ratio of the sums of the last 20 readings, trainer over meter, so one low reading can't pull it far. The ratio moves towards that by at most 0.005 a reading and stays within 0.8–1.25. A gap of 15 s without a usable reading starts the window afresh but keeps the ratio. It starts at 1 each ride.
+- **Why it doesn't oscillate.** The ratio is a property of the two sensors, not of the target: scaling the target changes both readings alike, so the correction doesn't feed back into what is learned. The slow step is there for bad stretches of readings, not for stability.
+- **When the meter is missing.** Without a fresh meter reading the ride shows the trainer's power, so the target goes out unscaled.
+- **What's shown and recorded.** `engine.target_power`, on the HUD and in the `.FIT` file, is the unscaled target: the meter's scale, like the power next to it. The diagnostics' one-a-second line adds `match=<ratio> pm=<meter> trainer_w=<trainer>` whenever both report (`match=<ratio>:off` with the setting off), so a ride's log shows what it would have done.
+
+To try it without hardware, start the app with `VELOPOPULI_DEMO_METER=0.95`: the demo rider then comes with a simulated power meter reading 95% of the demo trainer.
 
 ### Power without a power meter
 
