@@ -9,6 +9,13 @@ use velopopuli_core::devices::{DeviceInfo, DeviceKind, DeviceStatus, Readings, T
 use super::{Devices, Handle};
 
 pub const DEMO_ID: &str = "sim:demo";
+pub const DEMO_METER_ID: &str = "sim:meter";
+
+/// `VELOPOPULI_DEMO_METER=0.95` adds a simulated power meter that reads 0.95 times the demo trainer,
+/// for trying power matching without hardware.
+fn meter_scale_from_env() -> Option<f64> {
+    std::env::var("VELOPOPULI_DEMO_METER").ok()?.trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s > 0.0)
+}
 
 #[derive(Clone, Copy)]
 struct State {
@@ -60,6 +67,20 @@ impl DemoRider {
             },
         );
 
+        let meter_scale = meter_scale_from_env();
+        if let Some(scale) = meter_scale {
+            let meter = DeviceInfo {
+                id: DEMO_METER_ID.into(),
+                name: format!("Demo power meter (simulated, {:.0} %)", scale * 100.0),
+                transport: Transport::Sim,
+                kind: DeviceKind::Power,
+                status: DeviceStatus::Connected,
+                controllable: false,
+                readings: Readings::default(),
+            };
+            devices.add(meter, Handle { control: None, stop: Box::new(|| {}) });
+        }
+
         let devices = devices.clone();
         std::thread::spawn(move || {
             let mut hr = 95.0f64;
@@ -75,7 +96,13 @@ impl DemoRider {
                 let cadence = if power > 5.0 { 88.0 - (s.grade * 220.0).clamp(-8.0, 22.0) + 2.0 * (phase * 0.5).sin() } else { 0.0 };
                 hr += (90.0 + power * 0.36 - hr) * 0.008;
                 devices.report(DEMO_ID, Readings { power: Some(power), cadence: Some(cadence), hr: Some(hr.round()), wheel_speed: None });
+                if let Some(scale) = meter_scale {
+                    // A crank meter's own wobble, a little out of step with the trainer's.
+                    let jitter = 1.0 + 0.02 * (phase * 1.3 + 0.7).sin();
+                    devices.report(DEMO_METER_ID, Readings { power: Some(power * scale * jitter), cadence: Some(cadence), ..Default::default() });
+                }
             }
+            devices.remove(DEMO_METER_ID);
         });
     }
 
