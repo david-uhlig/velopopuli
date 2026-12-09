@@ -119,11 +119,13 @@ pub struct TrainerSettings {
     pub workout_erg: bool,
     /// Coast when the rider stops pedalling, as a bike freewheels outdoors.
     pub freewheel: bool,
+    /// In ERG, scale the target so the power meter, not the trainer, reads it.
+    pub power_match: bool,
 }
 
 impl Default for TrainerSettings {
     fn default() -> Self {
-        Self { difficulty: 0.75, mode: TrainerMode::Sim, erg_watts: 150.0, virtual_power: false, max_grade: 0.15, downhill: 0.5, workout_erg: true, freewheel: true }
+        Self { difficulty: 0.75, mode: TrainerMode::Sim, erg_watts: 150.0, virtual_power: false, max_grade: 0.15, downhill: 0.5, workout_erg: true, freewheel: true, power_match: false }
     }
 }
 

@@ -16,6 +16,7 @@ use velopopuli_core::fitness::{estimate_ftp, power_curve};
 use velopopuli_core::gamify::{apply_ride, streaks, RideFacts};
 use velopopuli_core::gearing;
 use velopopuli_core::gpx::{build_route, demo_points, demo_route, parse_gpx, Climb, Direction, Route};
+use velopopuli_core::powermatch::{MatchSample, PowerMatcher};
 use velopopuli_core::ride::{freewheel_grade, ClimbResult, LapResult, RideEngine, RideInput, RideOptions, RideProgress, Rival, RivalKind, SegmentLive, SegmentResult};
 use velopopuli_core::segments::{Segment, SegmentSource};
 use velopopuli_core::types::{PersonalBest, Profile, RideSummary, Settings, TrainerMode};
@@ -460,11 +461,12 @@ impl Session {
         crate::diag::event(
             "ride",
             format!(
-                "start route_km={:.1} ascent_m={:.0} mode={:?} virtual_power={} workout={} group={} devices={}",
+                "start route_km={:.1} ascent_m={:.0} mode={:?} virtual_power={} power_match={} workout={} group={} devices={}",
                 route.total / 1000.0,
                 route.ascent,
                 settings.trainer.mode,
                 settings.trainer.virtual_power,
+                settings.trainer.power_match,
                 req.workout_id.as_deref().unwrap_or("-"),
                 group.is_some(),
                 devices.snapshot().devices.iter().map(|d| format!("{}({:?},{:?},control={})", d.id, d.kind, d.status, d.controllable)).collect::<Vec<_>>().join(" ")
@@ -733,6 +735,9 @@ fn run(
     let mut segment_shown: Option<(String, Instant)> = None;
     let mut lap_shown: Option<(usize, Instant)> = None;
     let mut shared = last - Duration::from_secs(2);
+    let began = last;
+    // Learns the trainer-to-power-meter ratio all ride, whatever the mode, so ERG is matched from its first second.
+    let mut matcher = PowerMatcher::default();
 
     while !stop.load(Ordering::SeqCst) {
         std::thread::sleep(TICK);
@@ -759,7 +764,7 @@ fn run(
             commanded = now;
             engine.gear_shifted = false;
             let workout_target = engine.workout_target().filter(|_| trainer.workout_erg && !engine.user_paused);
-            let cmd = match (workout_target, trainer.mode) {
+            let mut cmd = match (workout_target, trainer.mode) {
                 (Some(w), _) => TrainerCommand::TargetPower(w),
                 (None, TrainerMode::Erg) if engine.workout.is_none() => TrainerCommand::TargetPower(trainer.erg_watts),
                 _ => {
@@ -781,6 +786,15 @@ fn run(
                 TrainerCommand::TargetPower(w) => Some(w),
                 _ => None,
             };
+            // Power matching: the target is what the meter should read; the trainer is sent its own scale's equivalent.
+            // Without a fresh meter reading, the ride shows the trainer's power, so the target goes out unscaled.
+            let pair = devices.power_pair();
+            if let Some(p) = pair {
+                matcher.step(&MatchSample { t: (now - began).as_secs_f64(), meter: p.meter, trainer: p.trainer, cadence: tel.cadence, target: engine.target_power });
+            }
+            if let (true, Some(_), TrainerCommand::TargetPower(w)) = (trainer.power_match, pair, cmd) {
+                cmd = TrainerCommand::TargetPower(matcher.apply(w));
+            }
             let gear_note = {
                 let n = gearing::gears(&settings.lock().unwrap().gears).len();
                 if n == 0 {
@@ -796,7 +810,7 @@ fn run(
             crate::diag::event(
                 "ride",
                 format!(
-                    "t={:.0} power={} cad={} spd={:.1} dist={:.0} grade={:.1} surface={}{}{} has_power={} cmd={} gear={gear_note} devices={}",
+                    "t={:.0} power={} cad={} spd={:.1} dist={:.0} grade={:.1} surface={}{}{} has_power={} cmd={}{} gear={gear_note} devices={}",
                     engine.elapsed,
                     if tel.has_power { format!("{:.0}", tel.power) } else { "-".into() },
                     f(tel.cadence),
@@ -811,6 +825,10 @@ fn run(
                         TrainerCommand::Simulation { grade, .. } => format!("sim:{:.1}%", grade * 100.0),
                         TrainerCommand::TargetPower(w) => format!("erg:{w:.0}W"),
                         TrainerCommand::UserConfig { .. } => "config".into(),
+                    },
+                    match pair {
+                        Some(p) => format!(" match={:.3}{} pm={:.0} trainer_w={:.0}", matcher.ratio(), if trainer.power_match { "" } else { ":off" }, p.meter, p.trainer),
+                        None => String::new(),
                     },
                     per_device.join(" ")
                 ),

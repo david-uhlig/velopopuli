@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use velopopuli_core::devices::obc;
-use velopopuli_core::devices::{DeviceInfo, DeviceStatus, Hub, Readings, Telemetry, TrainerCommand};
+use velopopuli_core::devices::{DeviceInfo, DeviceStatus, Hub, PowerPair, Readings, Telemetry, TrainerCommand};
 
 use crate::{diag, now_ms};
 
@@ -173,6 +173,11 @@ impl Devices {
 
     pub fn telemetry(&self, use_virtual_power: bool) -> Telemetry {
         self.hub.lock().unwrap().telemetry(use_virtual_power, now_ms())
+    }
+
+    /// Fresh power from a power meter and from the commanded trainer, when both are reporting.
+    pub fn power_pair(&self) -> Option<PowerPair> {
+        self.hub.lock().unwrap().power_pair(now_ms())
     }
 
     pub fn is_empty(&self) -> bool {

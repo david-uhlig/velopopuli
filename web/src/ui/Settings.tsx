@@ -628,6 +628,12 @@ export function SettingsScreen(): React.JSX.Element {
           value={settings.trainer.workoutErg}
           onChange={(v) => trainer({ workoutErg: v })}
         />
+        <Toggle
+          label="Match ERG to the power meter"
+          hint="With a power meter as well as a smart trainer, ERG targets are held as the power meter reads them, not the trainer. It learns the difference over the first minute or so of pedalling."
+          value={settings.trainer.powerMatch}
+          onChange={(v) => trainer({ powerMatch: v })}
+        />
       </section>
 
       <GearsCard />
