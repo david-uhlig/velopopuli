@@ -90,6 +90,13 @@ pub struct Telemetry {
     pub has_power: bool,
 }
 
+/// The same moment's power from a power meter and from the trainer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PowerPair {
+    pub meter: f64,
+    pub trainer: f64,
+}
+
 #[derive(Clone, Copy)]
 enum Metric {
     Power,
@@ -214,6 +221,16 @@ impl Hub {
             power = self.best(Metric::WheelSpeed, now_ms).map(virtual_power);
         }
         Telemetry { power: power.unwrap_or(0.0).max(0.0), cadence: self.best(Metric::Cadence, now_ms), hr: self.best(Metric::Hr, now_ms), has_power: power.is_some() }
+    }
+
+    /// Fresh power from a power meter and from the trainer being commanded, when both are reporting.
+    /// The meter is the one `telemetry` uses: the first fresh one in the list.
+    pub fn power_pair(&self, now_ms: u64) -> Option<PowerPair> {
+        let fresh = |d: &DeviceInfo| self.latest.get(&d.id).and_then(|l| l.values[Metric::Power as usize]).filter(|(_, t)| now_ms.saturating_sub(*t) <= STALE_MS).map(|(v, _)| v);
+        let meter = self.devices.iter().filter(|d| d.kind == DeviceKind::Power).find_map(fresh)?;
+        let id = self.trainer()?;
+        let trainer = self.devices.iter().find(|d| d.id == id).and_then(fresh)?;
+        Some(PowerPair { meter, trainer })
     }
 
     /// The id of the first connected trainer that accepts commands.

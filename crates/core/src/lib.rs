@@ -11,6 +11,7 @@ pub mod gearing;
 pub mod gpx;
 pub mod physics;
 pub mod planner;
+pub mod powermatch;
 pub mod ride;
 pub mod segments;
 pub mod types;

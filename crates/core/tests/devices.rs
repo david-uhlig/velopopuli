@@ -260,6 +260,29 @@ mod hub {
     }
 
     #[test]
+    fn pairs_the_meter_with_the_commanded_trainer_while_both_report() {
+        let mut hub = Hub::default();
+        hub.add(dev("trainer", DeviceKind::Trainer));
+        hub.add(dev("pm", DeviceKind::Power));
+        hub.add(dev("pm2", DeviceKind::Power));
+        assert_eq!(hub.power_pair(0), None);
+        hub.report("trainer", Readings { power: Some(210.0), ..Default::default() }, 1000);
+        assert_eq!(hub.power_pair(1000), None);
+        hub.report("pm2", Readings { power: Some(190.0), ..Default::default() }, 1000);
+        hub.report("pm", Readings { power: Some(200.0), ..Default::default() }, 1000);
+        // The same meter `telemetry` shows: the first in the list.
+        assert_eq!(hub.power_pair(1500), Some(PowerPair { meter: 200.0, trainer: 210.0 }));
+        assert_eq!(hub.telemetry(false, 1500).power, 200.0);
+        // Stale readings don't pair.
+        assert_eq!(hub.power_pair(6000), None);
+        // A trainer that can't be commanded isn't the one ERG holds.
+        hub.report("trainer", Readings { power: Some(210.0), ..Default::default() }, 7000);
+        hub.report("pm", Readings { power: Some(200.0), ..Default::default() }, 7000);
+        hub.get_mut("trainer").unwrap().controllable = false;
+        assert_eq!(hub.power_pair(7000), None);
+    }
+
+    #[test]
     fn estimates_power_from_wheel_speed_only_when_asked() {
         let mut hub = Hub::default();
         hub.add(dev("spd", DeviceKind::Speed));
