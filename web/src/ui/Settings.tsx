@@ -72,12 +72,11 @@ function PowerMatchPairs(): React.JSX.Element {
       {status?.saved.length === 0 && <small>Nothing learned yet. Ride with the power meter and trainer both connected.</small>}
       {status?.saved.map((p) => {
         const live = `${p.meterId}|${p.trainerId}` === status.current
-        const sign = p.relation.offset >= 0 ? '+' : ''
         return (
           <div key={`${p.meterId}|${p.trainerId}`} className="row wrap">
             <div className="field">
               <span>{`${p.meterName} with ${p.trainerName}${live ? ' (connected)' : ''}`}</span>
-              <small>{`Trainer = ${sign}${p.relation.offset.toFixed(1)} W + ${p.relation.slope.toFixed(3)} × power meter · ${p.observations} readings · ${p.updated}`}</small>
+              <small>{`Trainer = ${p.relation.offset.toFixed(1)} W + ${p.relation.slope.toFixed(3)} × power meter · ${p.observations} readings · ${p.updated}`}</small>
             </div>
             <button className="ghost small" onClick={() => reset(p)}>
               Reset
