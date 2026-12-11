@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{Local, Offset, TimeZone};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use velopopuli_core::devices::{obc, TrainerCommand};
 use velopopuli_core::fit::encode_fit;
 use velopopuli_core::fitness::{estimate_ftp, power_curve};
@@ -28,6 +28,7 @@ use crate::devices::sim::DemoRider;
 use crate::devices::Devices;
 use crate::group::GroupLink;
 use crate::library;
+use crate::powermatch::{pair_key, PowerMatchBook, SavedRelation};
 use crate::smart::SmartLink;
 use crate::store::Store;
 use crate::{mapdata, now_ms, terrain};
@@ -715,6 +716,27 @@ impl Drop for Session {
     }
 }
 
+/// Saves what the matcher learned for the pair, unless nothing was learned or the pair was reset since it was loaded.
+fn save_match(book: &PowerMatchBook, store: &Store, key: &Option<String>, gen: u64, names: &(String, String), base: u32, matcher: &PowerMatcher) {
+    let Some(key) = key else { return };
+    if !matcher.learned() || book.generation() != gen {
+        return;
+    }
+    let Some((meter_id, trainer_id)) = key.split_once('|') else { return };
+    book.save(
+        store,
+        SavedRelation {
+            meter_id: meter_id.to_string(),
+            trainer_id: trainer_id.to_string(),
+            meter_name: names.0.clone(),
+            trainer_name: names.1.clone(),
+            relation: matcher.relation(),
+            observations: base + matcher.observations(),
+            updated: Local::now().format("%Y-%m-%d").to_string(),
+        },
+    );
+}
+
 /// The simulation loop: 50 Hz physics, 20 Hz state to the UI, 1 Hz commands to the trainer.
 #[allow(clippy::too_many_arguments)]
 fn run(
@@ -738,6 +760,15 @@ fn run(
     let began = last;
     // Learns the trainer-to-power-meter relation all ride, whatever the mode, so ERG is matched from its first second.
     let mut matcher = PowerMatcher::default();
+    // The pair the matcher is learning for, the book generation it was loaded at, the observations
+    // already saved for it before this ride, the device names, and when it was last saved.
+    let mut match_key: Option<String> = None;
+    let mut match_gen = 0u64;
+    let mut match_base = 0u32;
+    let mut match_names = (String::new(), String::new());
+    let mut match_saved = last;
+    let app_state = app.state::<crate::AppState>();
+    let (book, store) = (&app_state.power_match, &app_state.store);
 
     while !stop.load(Ordering::SeqCst) {
         std::thread::sleep(TICK);
@@ -790,11 +821,41 @@ fn run(
             // Without a fresh meter reading, the ride shows the trainer's power, so the target goes out unscaled.
             let pair = devices.power_pair();
             if let Some(p) = &pair {
+                let key = pair_key(&p.meter_id, &p.trainer_id);
+                if match_key.as_deref() != Some(key.as_str()) || book.generation() != match_gen {
+                    if match_key.as_deref() != Some(key.as_str()) {
+                        save_match(book, store, &match_key, match_gen, &match_names, match_base, &matcher);
+                    }
+                    let saved = book.get(&key);
+                    matcher = saved.as_ref().map_or_else(PowerMatcher::default, |s| PowerMatcher::resume(s.relation));
+                    match_base = saved.as_ref().map_or(0, |s| s.observations);
+                    let devices_now = devices.snapshot().devices;
+                    let name_of = |id: &str| devices_now.iter().find(|d| d.id == id).map_or_else(|| id.to_string(), |d| d.name.clone());
+                    match_names = (name_of(&p.meter_id), name_of(&p.trainer_id));
+                    match_key = Some(key.clone());
+                    match_gen = book.generation();
+                    match_saved = now;
+                    let r = matcher.relation();
+                    crate::diag::event("ride", format!("power match pair={key} resumed={} offset={:.1} slope={:.4}", saved.is_some(), r.offset, r.slope));
+                }
                 matcher.step(&MatchSample { t: (now - began).as_secs_f64(), meter: p.meter, trainer: p.trainer, cadence: tel.cadence, target: engine.target_power });
+            }
+            // Saved every minute, so a crash loses at most a minute of learning.
+            if now - match_saved >= Duration::from_secs(60) {
+                save_match(book, store, &match_key, match_gen, &match_names, match_base, &matcher);
+                match_saved = now;
             }
             if let TrainerCommand::TargetPower(w) = cmd {
                 cmd = TrainerCommand::TargetPower(erg_to_send(trainer.match_mode, trainer.match_fixed_w, matcher.relation(), pair.is_some(), w));
             }
+            engine.trainer_power = pair.as_ref().map(|p| p.trainer);
+            engine.erg_sent = match cmd {
+                TrainerCommand::TargetPower(w) => Some(w),
+                _ => None,
+            };
+            let r = matcher.relation();
+            (engine.match_offset, engine.match_slope) = if match_key.is_some() { (Some(r.offset), Some(r.slope)) } else { (None, None) };
+            engine.power_match = Some(trainer.match_mode.label().to_string());
             let gear_note = {
                 let n = gearing::gears(&settings.lock().unwrap().gears).len();
                 if n == 0 {
@@ -933,6 +994,7 @@ fn run(
             let _ = app.emit("ride:state", &state);
         }
     }
+    save_match(book, store, &match_key, match_gen, &match_names, match_base, &matcher);
     {
         let e = engine.lock().unwrap();
         crate::diag::event("ride", format!("end distance_m={:.0} elapsed_s={:.0}", e.ridden, e.elapsed));

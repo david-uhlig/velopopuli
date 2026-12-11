@@ -21,6 +21,7 @@ mod mapdata;
 mod native;
 mod overlay;
 mod photos;
+mod powermatch;
 mod secrets;
 mod session;
 mod smart;
@@ -62,6 +63,8 @@ pub struct AppState {
     /// Held while the ride list is read, changed and written back by an upload, so two connectors
     /// finishing at once don't overwrite each other's record.
     pub rides_lock: Mutex<()>,
+    /// The learned power-matching relations, one per power meter and trainer pair.
+    pub power_match: powermatch::PowerMatchBook,
 }
 
 impl AppState {
@@ -82,6 +85,7 @@ fn main() {
             };
             diag::init(&data_dir);
             let store = Store::new(data_dir);
+            let power_match = powermatch::PowerMatchBook::load(&store);
             diag::set_detailed(store.get::<velopopuli_core::types::Settings>("settings").unwrap_or_default().diagnostics);
             let default_hook = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
@@ -100,6 +104,7 @@ fn main() {
                 overlay: Mutex::new(None),
                 http,
                 rides_lock: Mutex::new(()),
+                power_match,
             });
             // Some older macOS web views keep WebGL 2 switched off (#93); the 3D view needs it.
             if let Some(window) = app.get_webview_window("main") {
@@ -210,6 +215,8 @@ fn main() {
             commands::connector_rides,
             commands::connector_routes,
             commands::connector_route,
+            commands::power_match_status,
+            commands::power_match_reset,
             commands::connector_ride_list,
             commands::route_import_connector,
             commands::smoke_config,

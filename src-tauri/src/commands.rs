@@ -17,6 +17,7 @@ use velopopuli_core::world::GridMesh;
 use crate::connectors::{self, ConnectorInfo, ConnectorStatus, Ctx, RideSearch, UploadRequest};
 use crate::devices::DevicesSnapshot;
 use crate::library::{self, GhostMeta, WorkoutMeta};
+use crate::powermatch::{pair_key, SavedRelation};
 use crate::session::{load_route, local_day, RideInit, RideRequest, Session, DEMO_ROUTE_ID};
 use crate::{checkpoint, geo, group, now_ms, photos, secrets, session, smart, AppState};
 use velopopuli_core::fitness::{estimate_ftp, training_load, FtpEstimate, LoadDay, CURVE_DURATIONS};
@@ -1266,4 +1267,26 @@ pub fn overlay_set(app: AppHandle, state: State<AppState>, on: bool) -> Res<()> 
         (false, None) => {}
     }
     Ok(())
+}
+
+// ── Power matching ─────────────────────────────────────────────────────────
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerMatchStatus {
+    /// The pair reporting now, as `meter_id|trainer_id`.
+    pub current: Option<String>,
+    pub saved: Vec<SavedRelation>,
+}
+
+/// What power matching has learned, for the settings page.
+#[tauri::command]
+pub fn power_match_status(state: State<AppState>) -> PowerMatchStatus {
+    PowerMatchStatus { current: state.devices.power_pair().map(|p| pair_key(&p.meter_id, &p.trainer_id)), saved: state.power_match.list() }
+}
+
+/// Forgets what was learned for one pair; a ride in progress starts that pair afresh.
+#[tauri::command]
+pub fn power_match_reset(state: State<AppState>, meter_id: String, trainer_id: String) -> bool {
+    state.power_match.reset(&state.store, &pair_key(&meter_id, &trainer_id))
 }
