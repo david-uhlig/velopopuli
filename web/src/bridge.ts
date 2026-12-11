@@ -15,6 +15,7 @@ import type {
   GhostMeta,
   Planned,
   PlannedWorkout,
+  PowerMatchStatus,
   RideCheckpoint,
   RideInit,
   RideRequest,
@@ -71,6 +72,10 @@ export const api = {
     lookForKnown: () => invoke<void>('devices_look_for_known'),
     /** Stops reconnecting a remembered Bluetooth sensor. */
     forget: (id: string) => invoke<void>('device_forget', { id })
+  },
+  powerMatch: {
+    status: () => invoke<PowerMatchStatus>('power_match_status'),
+    reset: (meterId: string, trainerId: string) => invoke<boolean>('power_match_reset', { meterId, trainerId })
   },
   ride: {
     start: (request: RideRequest) => invoke<RideInit>('ride_start', { request }),

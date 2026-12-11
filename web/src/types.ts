@@ -15,7 +15,8 @@ export interface Settings {
     downhill: number
     workoutErg: boolean
     freewheel: boolean
-    powerMatch: boolean
+    matchMode: 'off' | 'auto' | 'fixed'
+    matchFixedW: number
   }
   units: 'metric' | 'imperial'
   bots: { enabled: boolean; wkg: number[] }
@@ -82,7 +83,18 @@ export type Weather = 'clear' | 'cloudy' | 'rain' | 'fog' | 'snow' | 'live'
 export const DEFAULT_SETTINGS: Settings = {
   rider: { name: 'Rider', weightKg: 75, bikeKg: 9, ftp: 200, maxHr: 185 },
   physics: { cda: 0.32, crr: 0.004, maxSpeedKph: 80, roadSurfaces: true },
-  trainer: { difficulty: 0.75, mode: 'sim', ergWatts: 150, virtualPower: false, maxGrade: 0.15, downhill: 0.5, workoutErg: true, freewheel: true, powerMatch: false },
+  trainer: {
+    difficulty: 0.75,
+    mode: 'sim',
+    ergWatts: 150,
+    virtualPower: false,
+    maxGrade: 0.15,
+    downhill: 0.5,
+    workoutErg: true,
+    freewheel: true,
+    matchMode: 'off',
+    matchFixedW: 0
+  },
   units: 'metric',
   bots: { enabled: true, wkg: [1.5, 2.2, 3.0] },
   realTerrain: true,
@@ -466,6 +478,34 @@ export interface DevicesSnapshot {
   ant: { state: 'off' | 'opening' | 'scanning' | 'error'; message: string }
   /** Bluetooth sensors connected before and not connected yet, while the app looks for them. */
   lookingFor: { id: string; name: string }[]
+}
+
+/** How the trainer's watts relate to a power meter's watts for one meter and trainer pair. */
+export interface PowerRelation {
+  /** Trainer watts at zero power-meter watts. */
+  offset: number
+  /** Trainer watts per power-meter watt. */
+  slope: number
+}
+
+/** A learned meter-to-trainer relation kept for one power meter and trainer pair. */
+export interface SavedPowerMatch {
+  meterId: string
+  trainerId: string
+  meterName: string
+  trainerName: string
+  relation: PowerRelation
+  /** Number of 10-second readings the relation was learned from. */
+  observations: number
+  /** Date of the last update, YYYY-MM-DD. */
+  updated: string
+}
+
+/** Power matching as the backend sees it right now. */
+export interface PowerMatchStatus {
+  /** `${meterId}|${trainerId}` of the pair reporting now, or null. */
+  current: string | null
+  saved: SavedPowerMatch[]
 }
 
 export interface WorldLayout {

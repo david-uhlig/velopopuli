@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { errorText } from '../bridge'
 import * as sound from '../core/sound'
 import { api, useSettings } from '../state'
-import type { ConnectorEntry, ConnectorInfo, ConnectorStatus, GearPreview, GearSettings, Settings } from '../types'
+import type { ConnectorEntry, ConnectorInfo, ConnectorStatus, GearPreview, GearSettings, PowerMatchStatus, SavedPowerMatch, Settings } from '../types'
 import { ReportButton } from './Diagnostics'
 import { KeyboardHelp } from './KeyboardHelp'
 import { generalShortcuts, keyName, plannerShortcuts, rideShortcuts } from './shortcuts'
@@ -53,6 +53,40 @@ function Toggle(props: { label: string; value: boolean; onChange: (v: boolean) =
       <span>{props.label}</span>
       {props.hint && <small>{props.hint}</small>}
     </label>
+  )
+}
+
+/** What power matching has learned for each power meter and trainer pair, with a reset for each. */
+function PowerMatchPairs(): React.JSX.Element {
+  const [status, setStatus] = useState<PowerMatchStatus | null>(null)
+  const load = (): void => {
+    void api.powerMatch.status().then(setStatus, () => setStatus(null))
+  }
+  useEffect(load, [])
+  const reset = (p: SavedPowerMatch): void => {
+    void api.powerMatch.reset(p.meterId, p.trainerId).then(load, load)
+  }
+  return (
+    <div className="field">
+      <span>What has been learned</span>
+      {status?.saved.length === 0 && <small>Nothing learned yet. Ride with the power meter and trainer both connected.</small>}
+      {status?.saved.map((p) => {
+        const live = `${p.meterId}|${p.trainerId}` === status.current
+        const sign = p.relation.offset >= 0 ? '+' : ''
+        return (
+          <div key={`${p.meterId}|${p.trainerId}`} className="row wrap">
+            <div className="field">
+              <span>{`${p.meterName} with ${p.trainerName}${live ? ' (connected)' : ''}`}</span>
+              <small>{`Trainer = ${sign}${p.relation.offset.toFixed(1)} W + ${p.relation.slope.toFixed(3)} × power meter · ${p.observations} readings · ${p.updated}`}</small>
+            </div>
+            <button className="ghost small" onClick={() => reset(p)}>
+              Reset
+            </button>
+          </div>
+        )
+      })}
+      <small>To see what it would learn without changing ERG, ride once with Off: the ride's .FIT file and diagnostics record both power readings.</small>
+    </div>
   )
 }
 
@@ -628,12 +662,30 @@ export function SettingsScreen(): React.JSX.Element {
           value={settings.trainer.workoutErg}
           onChange={(v) => trainer({ workoutErg: v })}
         />
-        <Toggle
-          label="Match ERG to the power meter"
-          hint="With a power meter as well as a smart trainer, ERG targets are held as the power meter reads them, not the trainer. It learns the difference over the first minute or so of pedalling."
-          value={settings.trainer.powerMatch}
-          onChange={(v) => trainer({ powerMatch: v })}
-        />
+        <label className="field">
+          <span>Match ERG to the power meter</span>
+          <select value={settings.trainer.matchMode} onChange={(e) => trainer({ matchMode: e.target.value as Settings['trainer']['matchMode'] })}>
+            <option value="off">Off: the trainer holds its own reading</option>
+            <option value="auto">Learn the difference automatically</option>
+            <option value="fixed">A fixed offset</option>
+          </select>
+          <small>
+            With a power meter as well as a smart trainer, ERG targets are held as the power meter reads them. Learning remembers the difference for each power
+            meter and trainer pair.
+          </small>
+        </label>
+        {settings.trainer.matchMode === 'fixed' && (
+          <Num
+            label="Trainer reads high by"
+            value={settings.trainer.matchFixedW}
+            min={-40}
+            max={40}
+            suffix="W"
+            hint="Negative when the trainer reads lower than the power meter."
+            onChange={(v) => trainer({ matchFixedW: v })}
+          />
+        )}
+        {settings.trainer.matchMode !== 'off' && <PowerMatchPairs />}
       </section>
 
       <GearsCard />
