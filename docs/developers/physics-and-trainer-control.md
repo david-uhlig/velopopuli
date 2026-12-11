@@ -57,7 +57,7 @@ The ride loop sends one `TrainerCommand` a second, or within 250 ms of a gear ch
 | ERG mode, no workout | `TargetPower(erg_watts)` |
 | Otherwise | `Simulation { grade, crr, cw }` |
 
-With **Match ERG to the power meter** on, a `TargetPower` is scaled before it is sent: see [Power matching](#power-matching). At ride start the trainer also gets `UserConfig { rider_kg, bike_kg }`. How each command becomes bytes for each kind of trainer is in [Devices](devices.md#trainer-control).
+With **Match ERG to the power meter** set to learn or to a fixed offset, a `TargetPower` is adjusted before it is sent: see [Power matching](#power-matching). At ride start the trainer also gets `UserConfig { rider_kg, bike_kg }`. How each command becomes bytes for each kind of trainer is in [Devices](devices.md#trainer-control).
 
 ### The gradient sent
 
@@ -77,15 +77,24 @@ While **freewheeling**, any uphill gradient (after virtual gears) is sent as 0, 
 
 ### Power matching
 
-In ERG the trainer holds the target by its own measurement, but the ride shows and records the power meter (see [Devices](devices.md)). When they disagree, a 200 W target reads as, say, 190 W. `PowerMatcher` ([`powermatch.rs`](../../crates/core/src/powermatch.rs)) learns the ratio between them, and with `power_match` on the ride loop sends `TargetPower(target × ratio)`.
+In ERG the trainer holds the target by its own measurement, but the ride shows and records the power meter (see [Devices](devices.md)). When they disagree, a 200 W target reads as, say, 190 W. `PowerMatcher` learns how the trainer's watts relate to the meter's. In `auto` or `fixed` mode, the ride loop then sends the trainer the watts that make the meter read the target.
 
-- **What it learns from.** Once a second, `Hub::power_pair` gives the fresh power of the meter `telemetry` uses and of the trainer being commanded. A reading counts when both are at least 50 W, cadence (when known) is at least 40 rpm, the two are within 2× of each other, and the target hasn't changed by more than 5% in the last 6 s (the trainer and the meter catch up at different speeds). Gradient mode counts too, so ERG is matched from its first second.
-- **How.** The ratio of the sums of the last 20 readings, trainer over meter, so one low reading can't pull it far. The ratio moves towards that by at most 0.005 a reading and stays within 0.8–1.25. A gap of 15 s without a usable reading starts the window afresh but keeps the ratio. It starts at 1 each ride.
-- **Why it doesn't oscillate.** The ratio is a property of the two sensors, not of the target: scaling the target changes both readings alike, so the correction doesn't feed back into what is learned. The slow step is there for bad stretches of readings, not for stability.
-- **When the meter is missing.** Without a fresh meter reading the ride shows the trainer's power, so the target goes out unscaled.
-- **What's shown and recorded.** `engine.target_power`, on the HUD and in the `.FIT` file, is the unscaled target: the meter's scale, like the power next to it. The diagnostics' one-a-second line adds `match=<ratio> pm=<meter> trainer_w=<trainer>` whenever both report (`match=<ratio>:off` with the setting off), so a ride's log shows what it would have done.
+- **The model.** A line, `trainer_w = offset + slope × meter_w` (`Relation`). The offset is learned first. The slope starts held near 1, with a prior spread of about 1%, and moves only when readings across a range of powers support it. Steady riding at one power teaches the difference at that power and little else. The offset is written as the difference at a 200 W pivot (`PIVOT_W`), so the offset and slope don't trade off against each other.
+- **What it learns from.** Once a second, `Hub::power_pair` gives the fresh power of the power meter (the first fresh one in the list) and of the trainer being commanded. A reading counts when both are at least 50 W, cadence (when known) is at least 40 rpm, the trainer reads between 0.5 and 2 times the meter, and the target hasn't changed by more than 5% in the last 6 s (the trainer and the meter catch up at different speeds). Rides with no ERG target count too. Readings less than a second apart count once.
+- **The update.** Accepted seconds are averaged into 10-second blocks; a gap of more than 3 s starts a block afresh. Each block is one observation for a small Kalman filter (`PowerMatcher::observe`). Its state is the difference at the pivot and its change per 100 W from the pivot. Predict: each state gains a little variance, so the relation drifts as a random walk and the filter keeps following it, including a trainer that warms up. Update: the block's mean trainer-minus-meter difference is compared with the line, with noise of about 3 W.
+- **Limits.** The difference at the pivot stays within ±40 W, and the slope within 0.85 to 1.15. Both are clamped after every update.
+- **Modes.** `MatchMode`, set by **Match ERG to the power meter**:
+  - `off` (the default): targets go to the trainer unchanged. Learning still runs.
+  - `auto`: the learned line is applied to each target.
+  - `fixed`: `match_fixed_w` (±40 W, **Trainer reads high by**) is added to each target, and the result is never below 0.
 
-To try it without hardware, start the app with `VELOPOPULI_DEMO_METER=0.95`: the demo rider then comes with a simulated power meter reading 95% of the demo trainer.
+  `erg_to_send` sends the target unchanged when the meter isn't reporting, so the ride then shows the trainer's power.
+- **Saved per pair.** The line is kept per power meter and trainer pair, under the key `meter_id|trainer_id` in the store file `power_match` (`PowerMatchBook` in [`src-tauri/src/powermatch.rs`](../../src-tauri/src/powermatch.rs)). When a pair first reports in a ride, its saved line is resumed (`PowerMatcher::resume`). A resumed line starts from a narrower prior than a fresh one, so it is trusted more. Learning carries on from there. The line is saved every minute and at the end of the ride, and only if something was learned. The same meter over Bluetooth and over ANT+ has different ids, so it counts as a different pair.
+- **Commands and Settings.** `power_match_status` returns the current pair and the saved ones. `power_match_reset` forgets one pair. Settings lists what has been learned under **What has been learned**, with a Reset for each pair; the list shows when the mode isn't `off`. A reset during a ride starts that pair afresh.
+- **What's shown and recorded.** `engine.target_power`, on the HUD and as the FIT `target_power` field, is the target before matching: the meter's scale, like the power next to it. Per record the FIT file also has `trainer_power`, `erg_sent` (what was sent after matching) and the learned `match_offset` and `match_slope`; the session has `power_match`. The field numbers are under [The store](data-and-diagnostics.md#the-store). `cargo run -p velopopuli-core --example fitinfo -- ride.fit` prints a power-matching section for such a file: trainer minus meter by 50 W bin of meter power, the learned line, and ERG sent minus target.
+- **Diagnostics.** The one-a-second `[ride]` line adds `match=<offset>+<slope>x mode=<mode> pm=<W> trainer_w=<W>` whenever both report, and a `power match pair=… resumed=…` line when a pair is picked up.
+
+To try it without hardware, start the app with `VELOPOPULI_DEMO_METER=0.95`: the demo rider then has a simulated power meter that reads 95% of the demo trainer.
 
 ### Power without a power meter
 

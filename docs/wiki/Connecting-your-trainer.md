@@ -54,7 +54,13 @@ For now ANT+ takes one device of each kind, the first it hears, and you can't pi
 
 When more than one device reports the same thing, the most direct measurement wins: a crank power meter over the trainer's estimate, a chest strap over heart rate relayed by the trainer.
 
-In ERG mode and workouts the trainer holds the target by its own measurement, while the screen shows your power meter. If the two disagree, a 200 W target can read as 190 W. Turn on **Settings → Trainer & physics → Match ERG to the power meter** and the app learns the difference while you pedal and adjusts what it asks the trainer for, so the power meter reads the target. It needs a minute or so of steady pedalling to settle, and stops adjusting while the power meter isn't sending. With a single-sided power meter (one crank arm) the match is only as good as your left-right balance.
+In ERG mode and workouts the trainer holds the target by its own measurement, while the screen shows your power meter. If the two disagree, a 200 W target can read as 190 W. **Settings → Trainer & physics → Match ERG to the power meter** has three choices:
+
+- **Off** (the default): the trainer holds its own reading, as it always has.
+- **Learn the difference automatically:** the app learns how your trainer's watts relate to your power meter's while you pedal, and asks the trainer for the watts that make the power meter read your target.
+- **A fixed offset:** type in how many watts the trainer reads high, up to 40 W either way (a minus sign if it reads low), and that is added to every target.
+
+Learning goes on whichever choice is set. It remembers each power meter and trainer pair, so the next ride starts from what it learned. A few minutes of steady pedalling is enough to start, and it learns more when you ride at different powers, because the difference can change with power. If it seems off after you have changed or recalibrated a device, press **Reset** for that pair under **What has been learned**. That list shows once the choice isn't Off. It stops adjusting while the power meter isn't sending. With a single-sided power meter (one crank arm) the match is only as good as your left-right balance. Each ride's `.FIT` file records both power readings when it has them, so Intervals.icu or GoldenCheetah can chart the trainer's power against your power meter's.
 
 On a basic trainer with only a speed sensor, turn on **Settings → Trainer & physics → Estimate power from a speed sensor**. It works out your power from a typical fluid trainer, so treat it as a rough guide.
 

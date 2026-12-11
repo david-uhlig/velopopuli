@@ -26,17 +26,17 @@ A full debug build plus a universal release build need about 10 GB in `target/`.
 
 ## Tests
 
-There are 186 tests: 151 for the core, 1 for the relay and 34 for the app. `cargo test --workspace` runs all but five, which need the network and run only when asked for (`cargo test -p velopopuli -- --ignored`).
+There are 192 tests: 156 for the core, 1 for the relay and 35 for the app. `cargo test --workspace` runs all but five, which need the network and run only when asked for (`cargo test -p velopopuli -- --ignored`).
 
 | Where | What it covers |
 |---|---|
-| `crates/core/tests/core.rs` | Route building, physics, the ride engine, laps, recording, gamification, the world (terrain, buildings, scenery, surfaces, widths, barriers, trees, fields, berms, fords) |
+| `crates/core/tests/core.rs` | Route building, physics, the ride engine, laps, recording (the FIT file, power-matching fields included), gamification, the world (terrain, buildings, scenery, surfaces, widths, barriers, trees, fields, berms, fords) |
 | `crates/core/tests/devices.rs` | Bluetooth and ANT+ encoding and decoding, and OpenBikeControl buttons, against hand-built packets |
-| `crates/core/tests/powermatch.rs` | Power matching: learning the trainer-to-meter ratio, its limits, and the readings it ignores |
+| `crates/core/tests/powermatch.rs` | Power matching: the learned line, its limits, the readings it ignores, resuming, and the modes |
 | `crates/core/tests/features.rs` | Workouts, fitness and training load, streaks, the trainer's feel settings, segments and ghosts, landmarks, street photos, virtual gears |
 | `crates/core/tests/velodrome.rs` | Herne Hill: lap length, banking, direction, the grounds |
 | `crates/core/tests/uploads.rs` | Upload records and the migration of old Strava ids |
-| Unit tests in `src-tauri/src` | Diagnostics summaries, GitHub issue links, smart plugs, connectors against fake servers, the https check, the native renderer's geometry |
+| Unit tests in `src-tauri/src` | Diagnostics summaries, GitHub issue links, smart plugs, connectors against fake servers, the https check, the native renderer's geometry, power matching saved per pair |
 | `crates/relay` | The relay, in-process |
 
 The page has no unit tests. `npx tsc --noEmit` type-checks it, and the smoke harness checks it running.

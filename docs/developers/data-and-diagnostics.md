@@ -44,7 +44,7 @@ devices.json     remembered sensors
 
 **Activity files** are only uploaded or shown in the file manager if they're in `activities/` (`Store::owns_activity`), whatever path the page sends. With an export folder set, each FIT file is copied there too.
 
-Each record also carries a `target_power` developer field (watts, uint16; invalid when the trainer wasn't holding a target), declared by `developer_data_id` and `field_description` messages at the start of the file. Intervals.icu, GoldenCheetah and similar tools can chart it; Strava and Garmin ignore it. Zwift (since 1.8) writes a field with the same name, so Intervals.icu's existing `target_power` custom stream picks ours up without extra setup.
+Each record also carries a `target_power` developer field (watts, uint16; invalid when the trainer wasn't holding a target), declared by `developer_data_id` and `field_description` messages at the start of the file. Power matching adds four more fields to each record, under the same app id: `trainer_power` (field 1, uint16 W, the trainer's own reading, when the trainer and a power meter both report), `erg_sent` (field 2, uint16 W, what was sent to the trainer after matching; invalid outside ERG), `match_offset` (field 3, float32 W) and `match_slope` (field 4, float32), the learned line `trainer_w = match_offset + match_slope × power`. The session has one, `power_match` (field 5, a string: `off`, `auto` or `fixed`). `target_power` stays the target before matching, on the power meter's scale. Intervals.icu, GoldenCheetah and similar tools can chart these; Strava and Garmin ignore them. Zwift (since 1.8) writes a field with the same name, so Intervals.icu's existing `target_power` custom stream picks ours up without extra setup.
 
 ## Secrets
 
