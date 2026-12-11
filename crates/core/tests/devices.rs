@@ -271,7 +271,7 @@ mod hub {
         hub.report("pm2", Readings { power: Some(190.0), ..Default::default() }, 1000);
         hub.report("pm", Readings { power: Some(200.0), ..Default::default() }, 1000);
         // The same meter `telemetry` shows: the first in the list.
-        assert_eq!(hub.power_pair(1500), Some(PowerPair { meter: 200.0, trainer: 210.0 }));
+        assert_eq!(hub.power_pair(1500), Some(PowerPair { meter: 200.0, trainer: 210.0, meter_id: "pm".into(), trainer_id: "trainer".into() }));
         assert_eq!(hub.telemetry(false, 1500).power, 200.0);
         // Stale readings don't pair.
         assert_eq!(hub.power_pair(6000), None);

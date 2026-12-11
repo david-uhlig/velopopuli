@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::powermatch::MatchMode;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RiderSettings {
@@ -119,13 +121,15 @@ pub struct TrainerSettings {
     pub workout_erg: bool,
     /// Coast when the rider stops pedalling, as a bike freewheels outdoors.
     pub freewheel: bool,
-    /// In ERG, scale the target so the power meter, not the trainer, reads it.
-    pub power_match: bool,
+    /// Power matching: how ERG targets are put on the power meter's scale.
+    pub match_mode: MatchMode,
+    /// Fixed matching: watts the trainer reads above the power meter (negative when below).
+    pub match_fixed_w: f64,
 }
 
 impl Default for TrainerSettings {
     fn default() -> Self {
-        Self { difficulty: 0.75, mode: TrainerMode::Sim, erg_watts: 150.0, virtual_power: false, max_grade: 0.15, downhill: 0.5, workout_erg: true, freewheel: true, power_match: false }
+        Self { difficulty: 0.75, mode: TrainerMode::Sim, erg_watts: 150.0, virtual_power: false, max_grade: 0.15, downhill: 0.5, workout_erg: true, freewheel: true, match_mode: MatchMode::Off, match_fixed_w: 0.0 }
     }
 }
 

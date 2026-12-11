@@ -16,7 +16,7 @@ use velopopuli_core::fitness::{estimate_ftp, power_curve};
 use velopopuli_core::gamify::{apply_ride, streaks, RideFacts};
 use velopopuli_core::gearing;
 use velopopuli_core::gpx::{build_route, demo_points, demo_route, parse_gpx, Climb, Direction, Route};
-use velopopuli_core::powermatch::{MatchSample, PowerMatcher};
+use velopopuli_core::powermatch::{erg_to_send, MatchSample, PowerMatcher};
 use velopopuli_core::ride::{freewheel_grade, ClimbResult, LapResult, RideEngine, RideInput, RideOptions, RideProgress, Rival, RivalKind, SegmentLive, SegmentResult};
 use velopopuli_core::segments::{Segment, SegmentSource};
 use velopopuli_core::types::{PersonalBest, Profile, RideSummary, Settings, TrainerMode};
@@ -466,7 +466,7 @@ impl Session {
                 route.ascent,
                 settings.trainer.mode,
                 settings.trainer.virtual_power,
-                settings.trainer.power_match,
+                settings.trainer.match_mode.label(),
                 req.workout_id.as_deref().unwrap_or("-"),
                 group.is_some(),
                 devices.snapshot().devices.iter().map(|d| format!("{}({:?},{:?},control={})", d.id, d.kind, d.status, d.controllable)).collect::<Vec<_>>().join(" ")
@@ -736,7 +736,7 @@ fn run(
     let mut lap_shown: Option<(usize, Instant)> = None;
     let mut shared = last - Duration::from_secs(2);
     let began = last;
-    // Learns the trainer-to-power-meter ratio all ride, whatever the mode, so ERG is matched from its first second.
+    // Learns the trainer-to-power-meter relation all ride, whatever the mode, so ERG is matched from its first second.
     let mut matcher = PowerMatcher::default();
 
     while !stop.load(Ordering::SeqCst) {
@@ -789,11 +789,11 @@ fn run(
             // Power matching: the target is what the meter should read; the trainer is sent its own scale's equivalent.
             // Without a fresh meter reading, the ride shows the trainer's power, so the target goes out unscaled.
             let pair = devices.power_pair();
-            if let Some(p) = pair {
+            if let Some(p) = &pair {
                 matcher.step(&MatchSample { t: (now - began).as_secs_f64(), meter: p.meter, trainer: p.trainer, cadence: tel.cadence, target: engine.target_power });
             }
-            if let (true, Some(_), TrainerCommand::TargetPower(w)) = (trainer.power_match, pair, cmd) {
-                cmd = TrainerCommand::TargetPower(matcher.apply(w));
+            if let TrainerCommand::TargetPower(w) = cmd {
+                cmd = TrainerCommand::TargetPower(erg_to_send(trainer.match_mode, trainer.match_fixed_w, matcher.relation(), pair.is_some(), w));
             }
             let gear_note = {
                 let n = gearing::gears(&settings.lock().unwrap().gears).len();
@@ -827,7 +827,10 @@ fn run(
                         TrainerCommand::UserConfig { .. } => "config".into(),
                     },
                     match pair {
-                        Some(p) => format!(" match={:.3}{} pm={:.0} trainer_w={:.0}", matcher.ratio(), if trainer.power_match { "" } else { ":off" }, p.meter, p.trainer),
+                        Some(p) => {
+                            let r = matcher.relation();
+                            format!(" match={:.1}+{:.4}x mode={} pm={:.0} trainer_w={:.0}", r.offset, r.slope, trainer.match_mode.label(), p.meter, p.trainer)
+                        }
                         None => String::new(),
                     },
                     per_device.join(" ")
