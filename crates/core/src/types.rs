@@ -129,7 +129,18 @@ pub struct TrainerSettings {
 
 impl Default for TrainerSettings {
     fn default() -> Self {
-        Self { difficulty: 0.75, mode: TrainerMode::Sim, erg_watts: 150.0, virtual_power: false, max_grade: 0.15, downhill: 0.5, workout_erg: true, freewheel: true, match_mode: MatchMode::Off, match_fixed_w: 0.0 }
+        Self {
+            difficulty: 0.75,
+            mode: TrainerMode::Sim,
+            erg_watts: 150.0,
+            virtual_power: false,
+            max_grade: 0.15,
+            downhill: 0.5,
+            workout_erg: true,
+            freewheel: true,
+            match_mode: MatchMode::Off,
+            match_fixed_w: 0.0,
+        }
     }
 }
 
