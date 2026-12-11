@@ -220,6 +220,10 @@ mod fit {
                 hr: (i != 0).then_some(140.0),
                 cadence: Some(88.0),
                 target_power: (i % 2 == 0).then_some(250.0 + i as f64),
+                trainer_power: None,
+                erg_sent: None,
+                match_offset: None,
+                match_slope: None,
             })
             .collect();
         let session = FitSession {
@@ -266,9 +270,10 @@ mod fit {
         let app_id = [0xd1, 0x5c, 0x7f, 0x0c, 0xde, 0x7b, 0x42, 0x72, 0x8c, 0x63, 0x37, 0xff, 0x17, 0xf7, 0x24, 0xf6];
         assert!(bytes.windows(16).any(|w| w == app_id), "developer_data_id must carry the VeloPopuli UUID");
         let desc = of_kind(fitparser::profile::MesgNum::FieldDescription);
-        assert_eq!(desc.len(), 1);
+        assert_eq!(desc.len(), 6);
         assert_eq!(field(desc[0], "field_name").as_deref(), Some("target_power"));
         assert_eq!(field(desc[0], "units").as_deref(), Some("watts"));
+        assert_eq!(field(desc[5], "field_name").as_deref(), Some("power_match"));
         let n = bytes.len();
         assert_eq!(fit_crc(&bytes[..n - 2]), u16::from_le_bytes([bytes[n - 2], bytes[n - 1]]));
         assert!(field(recs[0], "heart_rate").is_none(), "missing HR must be encoded as invalid");
@@ -284,6 +289,97 @@ mod fit {
         assert_eq!(num(s, "total_ascent"), 12.0);
         assert_eq!(of_kind(fitparser::profile::MesgNum::Lap).len(), 1);
         assert_eq!(field(of_kind(fitparser::profile::MesgNum::FileId)[0], "type").as_deref(), Some("activity"));
+    }
+
+    #[test]
+    fn fit_records_power_matching_fields() {
+        let t0: u64 = 1_768_500_000_000; // 2026-01-15T18:00:00Z
+        let samples: Vec<FitSample> = (0..30)
+            .map(|i| {
+                let matched = i % 2 == 0;
+                FitSample {
+                    time: t0 + i * 1000,
+                    lat: 46.2,
+                    lon: -7.6,
+                    ele: 620.0,
+                    dist: i as f64 * 8.0,
+                    speed: 8.0,
+                    power: 200.0,
+                    hr: None,
+                    cadence: None,
+                    target_power: None,
+                    trainer_power: matched.then_some(205.0),
+                    erg_sent: matched.then_some(212.0),
+                    match_offset: matched.then_some(6.5),
+                    match_slope: matched.then_some(1.02),
+                }
+            })
+            .collect();
+        let session = FitSession { start_time: t0, end_time: t0 + 29_000, timer_s: 29.0, distance_m: 232.0, power_match: Some("auto".into()), ..Default::default() };
+        let bytes = encode_fit(&samples, &session);
+        let records = fitparser::from_bytes(&bytes).expect("valid FIT file");
+
+        let field = |r: &fitparser::FitDataRecord, name: &str| -> Option<String> { r.fields().iter().find(|f| f.name() == name).map(|f| f.value().to_string()) };
+        let num = |r: &fitparser::FitDataRecord, name: &str| -> f64 { field(r, name).unwrap_or_else(|| panic!("missing {name}")).parse().unwrap() };
+        let of_kind = |kind: fitparser::profile::MesgNum| -> Vec<&fitparser::FitDataRecord> { records.iter().filter(|r| r.kind() == kind).collect() };
+
+        let recs = of_kind(fitparser::profile::MesgNum::Record);
+        assert_eq!(recs.len(), 30);
+        let matched = recs[0];
+        assert_eq!(field(matched, "trainer_power").as_deref(), Some("205"));
+        assert_eq!(field(matched, "erg_sent").as_deref(), Some("212"));
+        assert!(close(num(matched, "match_offset"), 6.5, 1e-4));
+        assert!(close(num(matched, "match_slope"), 1.02, 1e-4));
+        // Invalid values (no trainer reading, no match) are left out by fitparser.
+        let unmatched = recs[1];
+        assert!(field(unmatched, "trainer_power").is_none());
+        assert!(field(unmatched, "erg_sent").is_none());
+        assert!(field(unmatched, "match_offset").is_none());
+        assert!(field(unmatched, "match_slope").is_none());
+        // The power meter's own power is still there, and the target is still absent on odd records.
+        assert_eq!(num(unmatched, "power"), 200.0);
+        assert!(field(unmatched, "target_power").is_none());
+
+        let sessions = of_kind(fitparser::profile::MesgNum::Session);
+        assert_eq!(field(sessions[0], "power_match").as_deref(), Some("auto"));
+
+        // Without a mode the session carries no power_match field, and the file still decodes.
+        let plain = FitSession { power_match: None, ..session };
+        let bytes = encode_fit(&samples, &plain);
+        let records = fitparser::from_bytes(&bytes).expect("valid FIT file");
+        let sessions: Vec<&fitparser::FitDataRecord> = records.iter().filter(|r| r.kind() == fitparser::profile::MesgNum::Session).collect();
+        assert!(field(sessions[0], "power_match").is_none());
+        assert_eq!(records.iter().filter(|r| r.kind() == fitparser::profile::MesgNum::Record).count(), 30);
+    }
+
+    #[test]
+    fn a_checkpoint_sample_without_power_matching_fields_still_loads() {
+        let sample = FitSample {
+            time: 1_768_500_000_000,
+            lat: 46.2,
+            lon: -7.6,
+            ele: 620.0,
+            dist: 0.0,
+            speed: 0.0,
+            power: 0.0,
+            hr: None,
+            cadence: None,
+            target_power: None,
+            trainer_power: Some(1.0),
+            erg_sent: Some(2.0),
+            match_offset: Some(3.0),
+            match_slope: Some(4.0),
+        };
+        let mut json = serde_json::to_value(&sample).unwrap();
+        for key in ["trainer_power", "erg_sent", "match_offset", "match_slope"] {
+            json.as_object_mut().unwrap().remove(key);
+        }
+        let loaded: FitSample = serde_json::from_str(&json.to_string()).expect("an old checkpoint sample loads");
+        assert!(loaded.trainer_power.is_none());
+        assert!(loaded.erg_sent.is_none());
+        assert!(loaded.match_offset.is_none());
+        assert!(loaded.match_slope.is_none());
+        assert_eq!(loaded.power, 0.0);
     }
 }
 

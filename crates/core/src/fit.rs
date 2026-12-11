@@ -17,6 +17,18 @@ pub struct FitSample {
     pub cadence: Option<f64>,
     /// Watts the trainer was asked to hold; None when it wasn't holding a target (sim mode).
     pub target_power: Option<f64>,
+    /// The trainer's own power reading, W; None when the trainer and a power meter weren't both reporting.
+    #[serde(default)]
+    pub trainer_power: Option<f64>,
+    /// Watts actually sent to the trainer, after power matching; None outside ERG.
+    #[serde(default)]
+    pub erg_sent: Option<f64>,
+    /// Intercept of the learned relation `trainer_w = offset + slope × meter_w` at this second; None when not known.
+    #[serde(default)]
+    pub match_offset: Option<f64>,
+    /// Slope of the learned relation `trainer_w = offset + slope × meter_w` at this second; None when not known.
+    #[serde(default)]
+    pub match_slope: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -42,6 +54,8 @@ pub struct FitSession {
     pub laps: Vec<FitLap>,
     /// The workout ridden, written with its steps so a lap can say which step it was.
     pub workout: Option<FitWorkout>,
+    /// The power-matching mode: "off", "auto" or "fixed"; None when not recorded.
+    pub power_match: Option<String>,
 }
 
 /// Why a lap ended: FIT's `lap_trigger`.
@@ -265,8 +279,10 @@ pub fn encode_fit(samples: &[FitSample], s: &FitSession) -> Vec<u8> {
 
     // file_id: type=activity, manufacturer=development
     w.message(0, 0, &[(0, T::Enum, Some(4.0)), (1, T::U16, Some(255.0)), (2, T::U16, Some(1.0)), (3, T::U32z, Some(start % 4_294_967_294.0 + 1.0)), (4, T::U32, Some(start))]);
-    // developer_data_id + field_description: declares the per-record `target_power` developer
-    // field (index 0, field 0). Readers that don't know it skip it by the sizes in the definition.
+    // developer_data_id + field_description: declares the per-record developer fields (index 0):
+    // field 0 `target_power`, and the power-matching fields 1-4 (`trainer_power`, `erg_sent`,
+    // `match_offset`, `match_slope`) and 5 `power_match`, which is written in the session.
+    // Readers that don't know them skip them by the sizes in the definition.
     w.message_ext(5, 207, &[(3, T::U8, Some(0.0))], &[(1, 0x0d, &APP_ID)], &[]);
     w.message_ext(
         6,
@@ -275,6 +291,35 @@ pub fn encode_fit(samples: &[FitSample], s: &FitSession) -> Vec<u8> {
         &[(3, 0x07, &padded::<16>("target_power")), (8, 0x07, &padded::<8>("watts"))],
         &[],
     );
+    w.message_ext(
+        6,
+        206,
+        &[(0, T::U8, Some(0.0)), (1, T::U8, Some(1.0)), (2, T::U8, Some(0x84 as f64)), (14, T::U16, Some(20.0))],
+        &[(3, 0x07, &padded::<16>("trainer_power")), (8, 0x07, &padded::<8>("watts"))],
+        &[],
+    );
+    w.message_ext(
+        6,
+        206,
+        &[(0, T::U8, Some(0.0)), (1, T::U8, Some(2.0)), (2, T::U8, Some(0x84 as f64)), (14, T::U16, Some(20.0))],
+        &[(3, 0x07, &padded::<16>("erg_sent")), (8, 0x07, &padded::<8>("watts"))],
+        &[],
+    );
+    w.message_ext(
+        6,
+        206,
+        &[(0, T::U8, Some(0.0)), (1, T::U8, Some(3.0)), (2, T::U8, Some(0x88 as f64)), (14, T::U16, Some(20.0))],
+        &[(3, 0x07, &padded::<16>("match_offset")), (8, 0x07, &padded::<8>("watts"))],
+        &[],
+    );
+    w.message_ext(
+        6,
+        206,
+        &[(0, T::U8, Some(0.0)), (1, T::U8, Some(4.0)), (2, T::U8, Some(0x88 as f64)), (14, T::U16, Some(20.0))],
+        &[(3, 0x07, &padded::<16>("match_slope")), (8, 0x07, &padded::<8>("ratio"))],
+        &[],
+    );
+    w.message_ext(6, 206, &[(0, T::U8, Some(0.0)), (1, T::U8, Some(5.0)), (2, T::U8, Some(0x07 as f64)), (14, T::U16, Some(18.0))], &[(3, 0x07, &padded::<16>("power_match"))], &[]);
     if let Some(wk) = &s.workout {
         // workout: sport=cycling, and its steps, so each lap can point at the step it was.
         w.message_ext(7, 26, &[(4, T::Enum, Some(2.0)), (6, T::U16, Some(wk.steps.len() as f64))], &[(8, 0x07, &padded::<32>(&wk.name))], &[]);
@@ -303,9 +348,16 @@ pub fn encode_fit(samples: &[FitSample], s: &FitSession) -> Vec<u8> {
     }
     // event: timer start
     w.message(1, 21, &[(253, T::U32, Some(start)), (0, T::Enum, Some(0.0)), (1, T::Enum, Some(0.0))]);
+    // 0xffff marks "no value", like the invalid value of any uint16.
+    let watts = |v: Option<f64>| v.filter(|v| v.is_finite()).map_or(0xffff, |v| v.round().clamp(0.0, 65534.0) as u16).to_le_bytes();
+    // A float32 with no value (None or non-finite) is all 0xff bytes.
+    let float = |v: Option<f64>| v.filter(|v| v.is_finite()).map_or([0xff; 4], |v| (v as f32).to_le_bytes());
     for p in samples {
-        // 0xffff marks "no target", like the invalid value of any uint16.
-        let target = p.target_power.map_or(0xffff, |v| v.round().clamp(0.0, 65534.0) as u16).to_le_bytes();
+        let target = watts(p.target_power);
+        let trainer = watts(p.trainer_power);
+        let sent = watts(p.erg_sent);
+        let offset = float(p.match_offset);
+        let slope = float(p.match_slope);
         w.message_ext(
             2,
             20,
@@ -321,7 +373,7 @@ pub fn encode_fit(samples: &[FitSample], s: &FitSession) -> Vec<u8> {
                 (7, T::U16, cap(p.power, 65534.0)),
             ],
             &[],
-            &[(0, 0, &target)],
+            &[(0, 0, &target), (1, 0, &trainer), (2, 0, &sent), (3, 0, &offset), (4, 0, &slope)],
         );
     }
     // event: timer stop_all
@@ -371,7 +423,12 @@ pub fn encode_fit(samples: &[FitSample], s: &FitSession) -> Vec<u8> {
         );
     }
     // session: sport=cycling, sub_sport=virtual_activity (Strava files it as a Virtual Ride)
-    w.message(
+    let mode = s.power_match.as_deref().map(padded::<8>);
+    let mode_dev: &[Dev] = match &mode {
+        Some(m) => &[(5, 0, m)],
+        None => &[],
+    };
+    w.message_ext(
         4,
         18,
         &[
@@ -400,6 +457,8 @@ pub fn encode_fit(samples: &[FitSample], s: &FitSession) -> Vec<u8> {
             (26, T::U16, Some(laps.len() as f64)),
             (34, T::U16, cap(s.np, 65534.0)),
         ],
+        &[],
+        mode_dev,
     );
     // activity
     w.message(

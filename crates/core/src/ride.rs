@@ -240,6 +240,16 @@ pub struct RideEngine {
     pub rivals: Vec<Rival>,
     /// What the trainer was last asked to hold (None in simulation mode), recorded with each sample.
     pub target_power: Option<f64>,
+    /// The trainer's own power reading, W (None when the trainer and a power meter weren't both reporting); recorded with each sample.
+    pub trainer_power: Option<f64>,
+    /// Watts actually sent to the trainer after power matching (None outside ERG); recorded with each sample.
+    pub erg_sent: Option<f64>,
+    /// Intercept of the learned `trainer_w = offset + slope × meter_w` (None when not known); recorded with each sample.
+    pub match_offset: Option<f64>,
+    /// Slope of the learned `trainer_w = offset + slope × meter_w` (None when not known); recorded with each sample.
+    pub match_slope: Option<f64>,
+    /// The power-matching mode, "off", "auto" or "fixed" (None when not recorded); written to the FIT session.
+    pub power_match: Option<String>,
     pub samples: Vec<FitSample>,
     /// Distance at each whole second of moving time — becomes the next ghost.
     pub trace: Vec<f64>,
@@ -357,6 +367,11 @@ impl RideEngine {
             rivals,
             samples: Vec::new(),
             target_power: None,
+            trainer_power: None,
+            erg_sent: None,
+            match_offset: None,
+            match_slope: None,
+            power_match: None,
             trace: vec![0.0],
             climb_times: BTreeMap::new(),
             climb_index: None,
@@ -553,6 +568,10 @@ impl RideEngine {
             hr: self.hr,
             cadence: self.cadence,
             target_power: self.target_power,
+            trainer_power: self.trainer_power,
+            erg_sent: self.erg_sent,
+            match_offset: self.match_offset,
+            match_slope: self.match_slope,
         };
         self.count(sample);
     }
@@ -1005,6 +1024,7 @@ impl RideEngine {
             utc_offset_s,
             laps: self.fit_laps(),
             workout: self.workout.as_ref().map(|w| FitWorkout { name: w.name.clone(), steps: w.steps.iter().map(fit_step).collect() }),
+            power_match: self.power_match.clone(),
         }
     }
 }
