@@ -52,6 +52,25 @@ fn a_range_of_powers_learns_the_slope() {
 }
 
 #[test]
+fn a_warm_up_drift_is_followed_closely() {
+    // As on a real ride: the trainer starts 23 W below the meter and closes in by 2.5 W a minute,
+    // over steps of 100, 150 and 175 W.
+    let target = |t: f64| [100.0, 150.0, 175.0][((t / 180.0) as usize).min(2)];
+    let gap = |t: f64| -23.0 + 2.5 * t / 60.0;
+    let mut m = PowerMatcher::default();
+    for i in 0..54 {
+        let from = i as f64 * 10.0;
+        feed(&mut m, from, 10, target, |t| target(t) + gap(t), |t| Some(target(t)));
+        let now = from + 9.0;
+        // The line has had time to learn the first difference; from here on it has to keep up.
+        if now > 60.0 {
+            let error = m.relation().trainer_for(target(now)) - target(now) - gap(now);
+            assert!(error.abs() < 3.0, "{error:.1} W off after {now} s: {:?}", m.relation());
+        }
+    }
+}
+
+#[test]
 fn limits_hold_the_level_and_the_slope() {
     let mut m = PowerMatcher::default();
     feed(&mut m, 0.0, 1800, |_| 200.0, |_| 300.0, |_| None);

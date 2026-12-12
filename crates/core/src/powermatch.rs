@@ -36,8 +36,9 @@ const P0_SLOPE: f64 = 1.0;
 const P_RESUME_LEVEL: f64 = 25.0;
 /// Starting variance of the slope state when resuming a saved relation: about 0.7 % of slope.
 const P_RESUME_SLOPE: f64 = 0.5;
-/// Variance the level may drift by per observation (W²).
-const Q_LEVEL: f64 = 0.05;
+/// Variance the level may drift by per observation (W²). Large enough to follow a warm-up:
+/// on a real ride the difference shrank by 2.5 W a minute.
+const Q_LEVEL: f64 = 0.5;
 /// Variance the slope state may drift by per observation.
 const Q_SLOPE: f64 = 0.002;
 /// Noise variance of one block's mean difference (W²).
